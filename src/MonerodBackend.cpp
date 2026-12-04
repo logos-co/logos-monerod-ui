@@ -9,6 +9,13 @@ constexpr int kPollMs = 2000;
 constexpr int kStartTimeoutMs = 30000;
 constexpr int kStopTimeoutMs = 30000;  // a syncing node takes seconds to wind down
 constexpr int kLogLines = 80;
+constexpr int kIntentCallMs = 10000;
+const QString kConfigureIntent = QStringLiteral("monero.node.configure");
+const QStringList kNetworks = {QStringLiteral("mainnet"), QStringLiteral("stagenet"), QStringLiteral("testnet")};
+
+bool isStopped(const QString& s) {
+    return s == QLatin1String("stopped") || s == QLatin1String("failed") || s == QLatin1String("unavailable");
+}
 
 QString toJson(const QVariantMap& m) {
     return QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(m)).toJson(QJsonDocument::Compact));
@@ -121,3 +128,23 @@ void MonerodBackend::restart() {
 }
 
 void MonerodBackend::refresh() { poll(); }
+
+// A hand-off: Basecamp has raised the app, so take it and answer once this returns.
+QString MonerodBackend::deliver(const QString& dispatch, const QString& intent,
+                                const QString& paramsJson, const QString&) {
+    if (intent != kConfigureIntent || !isContextReady()) return QStringLiteral("{\"ok\":false}");
+    const QString network = QJsonDocument::fromJson(paramsJson.toUtf8()).object()
+                                .value(QStringLiteral("network")).toString();
+    QMetaObject::invokeMethod(this, [this, dispatch, network] { configure(dispatch, network); },
+                              Qt::QueuedConnection);
+    return QStringLiteral("{\"ok\":true}");
+}
+
+// The network asked for is shown if the node is stopped, as the network picker is.
+void MonerodBackend::configure(const QString& dispatch, const QString& network) {
+    const bool known = network.isEmpty() || kNetworks.contains(network);
+    if (known && !network.isEmpty() && isStopped(state())) selectNetwork(network);
+    modules().bind_intents(QStringLiteral("intents_module"))
+        .respondAsync(dispatch, known, QStringLiteral("{}"), known ? QString() : QStringLiteral("bad_request"),
+                      [](const QString&) {}, Timeout(kIntentCallMs));
+}

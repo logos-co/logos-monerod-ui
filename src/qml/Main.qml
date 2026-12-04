@@ -127,6 +127,8 @@ Item {
         backend.saveConfig(JSON.stringify(c))
     }
 
+    // The views' QML path, which monero_wallet_ui still asks on, until 0.5.
+    // Through intents_module, MonerodBackend::deliver answers instead.
     Connections {
         target: (typeof logos !== "undefined") ? logos : null
         ignoreUnknownSignals: true
