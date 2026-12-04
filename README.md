@@ -38,8 +38,9 @@ The app **provides** `monero.node.configure` (handoff). A request may carry
 `{"network": "stagenet"}`; if the node is stopped the view switches to that network. A
 network it doesn't know is a `bad_request`.
 
-Through `intents_module` the backend answers it (`MonerodBackend::deliver`). Until 0.5 the view
-also answers it on Basecamp's QML path, which apps' views ask on: `monero_wallet_ui` does.
+Only the backend answers it, when `intents_module` delivers it (`MonerodBackend::deliver`). The
+view doesn't answer on Basecamp's QML path, so an app that asks from its view (`logos.request`)
+gets no answer: ask from your backend. CI fails if the view asks or answers an intent itself.
 `tests/intents.mjs` asks from another app's backend, `tests/fixtures/node_configure_requester`,
 which `nix run .#ui-tests` installs beside this app.
 
@@ -51,9 +52,10 @@ and at a phone's width nothing on the page passes the view's edge (`narrow-width
 
 ## CI
 
-`.github/workflows/ci.yml` builds the package, lints `src/qml/Main.qml`, constructs it
-(`ci/construct.qml`) and drives the `txProxy` states and Restart against a fake backend
-(`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin.
+`.github/workflows/ci.yml` builds the package, checks that the view neither asks nor answers an
+intent (`logos.request`, `logos.respond`, `onIntentRequested`), lints `src/qml/Main.qml`,
+constructs it (`ci/construct.qml`) and drives the `txProxy` states and Restart against a fake
+backend (`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin.
 
 ## Doctests
 
