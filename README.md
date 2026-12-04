@@ -35,7 +35,19 @@ a panel built on it silently shows nothing.
 ## Intents
 
 The app **provides** `monero.node.configure` (handoff). A request may carry
-`{"network": "stagenet"}`; if the node is stopped the view switches to that network.
+`{"network": "stagenet"}`; if the node is stopped the view switches to that network. A
+network it doesn't know is a `bad_request`.
+
+Through `intents_module` the backend answers it (`MonerodBackend::deliver`). Until 0.5 the view
+also answers it on Basecamp's QML path, which apps' views ask on: `monero_wallet_ui` does.
+`tests/intents.mjs` asks from another app's backend, `tests/fixtures/node_configure_requester`,
+which `nix run .#ui-tests` installs beside this app.
+
+## UI tests
+
+`nix run .#ui-tests` runs `tests/*.mjs` in Basecamp: the backend loads as a core module
+(`backend-module.mjs`), `monero.node.configure` goes through `intents_module` (`intents.mjs`),
+and at a phone's width nothing on the page passes the view's edge (`narrow-width.mjs`).
 
 ## CI
 
