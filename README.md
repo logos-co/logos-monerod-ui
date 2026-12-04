@@ -46,8 +46,8 @@ which `nix run .#ui-tests` installs beside this app.
 ## UI tests
 
 `nix run .#ui-tests` runs `tests/*.mjs` in Basecamp: the backend loads as a core module
-(`backend-module.mjs`), and `monero.node.configure` goes through `intents_module`
-(`intents.mjs`).
+(`backend-module.mjs`), `monero.node.configure` goes through `intents_module` (`intents.mjs`),
+and at a phone's width nothing on the page passes the view's edge (`narrow-width.mjs`).
 
 ## CI
 
