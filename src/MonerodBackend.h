@@ -2,12 +2,12 @@
 
 #include "logos_api.h"
 #include "logos_sdk.h"
-#include "logos_ui_plugin_context.h"
+#include "logos_module_context.h"
 #include "rep_MonerodBackend_source.h"
 
 #include <QTimer>
 
-class MonerodBackend : public MonerodBackendSimpleSource, public LogosUiPluginContext {
+class MonerodBackend : public MonerodBackendSimpleSource, public LogosModuleContext {
     Q_OBJECT
 public:
     explicit MonerodBackend(QObject* parent = nullptr);

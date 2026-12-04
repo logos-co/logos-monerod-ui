@@ -37,6 +37,11 @@ a panel built on it silently shows nothing.
 The app **provides** `monero.node.configure` (handoff). A request may carry
 `{"network": "stagenet"}`; if the node is stopped the view switches to that network.
 
+## UI tests
+
+`nix run .#ui-tests` runs `tests/*.mjs` in Basecamp: the backend loads as a core module
+(`backend-module.mjs`).
+
 ## CI
 
 `.github/workflows/ci.yml` builds the package, lints `src/qml/Main.qml`, constructs it
