@@ -42,10 +42,31 @@
             ''}";
           };
         };
+
+      # tests/backend: MonerodBackend itself against fakes of the SDK the builder generates:
+      # deliver(), with intents_module failing or refusing the answer, the unload waiting for the
+      # answers and starting nothing new, and the settings reads.
+      backendTests = system:
+        let pkgs = logos-module-builder.inputs.nixpkgs.legacyPackages.${system};
+        in pkgs.stdenv.mkDerivation {
+          name = "monerod-ui-backend-tests";
+          src = ./.;
+          nativeBuildInputs = [ pkgs.cmake pkgs.ninja ];
+          buildInputs = [ pkgs.qt6.qtbase pkgs.qt6.qtremoteobjects ];
+          dontWrapQtApps = true;
+          cmakeDir = "../tests/backend";
+          doCheck = true;
+          checkPhase = "./deliver_test && ./unload_test && ./settings_test";
+          installPhase = "touch $out";
+        };
     in
     module // {
       apps = builtins.mapAttrs (system: apps:
         if system == "x86_64-windows" || !(apps ? ui-tests) then apps else withRequester system apps)
         module.apps;
+      checks = builtins.mapAttrs
+        (system: checks: if system == "x86_64-windows" then checks
+                         else checks // { backend-tests = backendTests system; })
+        module.checks;
     };
 }

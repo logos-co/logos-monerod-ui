@@ -1,7 +1,8 @@
 import QtQuick
 
-// Drives the view through the txProxy states against a fake backend: the switch per network, what
-// Save stores, the live Tor row and why payments wait, Restart, and a module too old to know txProxy.
+// Drives the view through the txProxy states against a fake backend: the form waiting for the
+// settings, the switch per network, what Save stores, the live Tor row and why payments wait,
+// Restart, and a module too old to know txProxy.
 // Prints STATES-OK, or STATES-FAIL with the cases that disagree.
 Item {
     id: scene
@@ -9,9 +10,7 @@ Item {
 
     // The host injects `logos`; the view finds this one by name up its context chain.
     property QtObject logos: QtObject {
-        signal intentRequested(string requestId, string intent, var params, string requesterName)
         function module(name) { return fake }
-        function respond(id, ok, result, error) {}
     }
 
     QtObject {
@@ -73,6 +72,15 @@ Item {
     function saved() { return (fake.last("saveConfig") || [])[1] || {} }
 
     readonly property var steps: [
+        function (v) { fake.configJson = "" },
+        function (v) {
+            expect("settings not read yet: the form and Save wait for them",
+                   [prop("settingsForm", "enabled"), prop("saveButton", "enabled")], [false, false])
+            show("mainnet", cfg({}))
+        },
+        function (v) {
+            expect("...and are usable once read", [prop("settingsForm", "enabled"), prop("saveButton", "enabled")], [true, true])
+        },
         function (v) { show("mainnet", cfg({})) },
         function (v) {
             expect("mainnet: the switch shows, on and usable", [shown("txProxySwitch"), prop("txProxySwitch", "checked"), prop("txProxySwitch", "enabled")],

@@ -15,7 +15,9 @@ Item {
 
     function j(raw, fallback) { try { return raw ? JSON.parse(raw) : fallback } catch (e) { return fallback } }
     readonly property var st: ready ? j(backend.statusJson, ({})) : ({})
-    readonly property var cfg: ready ? j(backend.configJson, ({})) : ({})
+    // The shown network's settings, "" until the backend has read them: the form waits for them.
+    readonly property bool cfgRead: ready && backend.configJson !== ""
+    readonly property var cfg: cfgRead ? j(backend.configJson, ({})) : ({})
     readonly property string nodeState: ready ? backend.state : "unavailable"
     readonly property bool running: nodeState === "running"
     readonly property bool stopped: nodeState === "stopped" || nodeState === "failed" || nodeState === "unavailable"
@@ -126,20 +128,6 @@ Item {
         // An older module refuses a key it does not know.
         if (root.hasTxProxy) c.txProxy = txProxySwitch.checked
         backend.saveConfig(JSON.stringify(c))
-    }
-
-    // The views' QML path, which monero_wallet_ui still asks on, until 0.5.
-    // Through intents_module, MonerodBackend::deliver answers instead.
-    Connections {
-        target: (typeof logos !== "undefined") ? logos : null
-        ignoreUnknownSignals: true
-        function onIntentRequested(requestId, intent, params, requesterName) {
-            if (intent !== "monero.node.configure") return
-            var n = params && params.network ? String(params.network) : ""
-            if (n !== "" && root.networks.indexOf(n) < 0) { logos.respond(requestId, false, ({}), "bad_request"); return }
-            if (n !== "" && root.stopped) backend.selectNetwork(n)
-            logos.respond(requestId, true, ({}), "")
-        }
     }
 
     // The stats' labels share the widest one's width, so their values line up.
@@ -362,9 +350,10 @@ Item {
                 rightPadding: 0
 
                 contentItem: LogosFormLayout {
+                    objectName: "settingsForm"
                     // As wide as the card, as the other cards' contents are.
                     maximumWidth: width
-                    enabled: root.ready && root.stopped && !backend.busy
+                    enabled: root.cfgRead && root.stopped && !backend.busy
                     leftActions: [ LogosButton { text: "Revert"; onClicked: root.loadForm() } ]
                     rightActions: [ LogosButton { objectName: "saveButton"; text: "Save settings"; onClicked: root.saveForm() } ]
 

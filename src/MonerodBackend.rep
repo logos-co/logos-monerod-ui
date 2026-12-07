@@ -5,7 +5,7 @@ class MonerodBackend
     PROP(QString state READONLY)       // stopped|starting|running|stopping|failed|unavailable
     PROP(QString network READONLY)     // the network the view shows and would start
     PROP(QString statusJson READONLY)
-    PROP(QString configJson READONLY)
+    PROP(QString configJson READONLY)  // getConfig(network); "" until this network's are read
     PROP(QString logText READONLY)
     PROP(QString lastError READONLY)
     PROP(bool busy READONLY)           // start or stop in flight
