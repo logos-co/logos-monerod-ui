@@ -95,8 +95,15 @@ public:
     void answerConfigRead() {
         if (!heldConfigReads.isEmpty()) heldConfigReads.takeFirst()();
     }
-    // configure(network, settings) takes them and answers with them; each is kept here.
+    // configure(network, settings) takes them and answers with them; each is kept here. The first
+    // failConfigures are refused; while holdConfigures, the answers wait for answerConfigure().
     QList<QPair<QString, QVariantMap>> configured;
+    int failConfigures = 0;
+    bool holdConfigures = false;
+    QList<std::function<void()>> heldConfigures;
+    void answerConfigure() {
+        if (!heldConfigures.isEmpty()) heldConfigures.takeFirst()();
+    }
 };
 
 struct MonerodModule {
@@ -128,8 +135,14 @@ struct MonerodModule {
         if (!api) return;
         api->configured.append({network, settings});
         logos::AsyncResult<LogosResult> r;
-        r.value = {true, settings, {}};
-        QMetaObject::invokeMethod(&api->events, [cb, r] { cb(r); }, Qt::QueuedConnection);
+        if (api->failConfigures > 0) {
+            --api->failConfigures;
+            r.value = {false, {}, QStringLiteral("the RPC port is in use")};
+        } else {
+            r.value = {true, settings, {}};
+        }
+        if (api->holdConfigures) api->heldConfigures.append([cb, r] { cb(r); });
+        else QMetaObject::invokeMethod(&api->events, [cb, r] { cb(r); }, Qt::QueuedConnection);
     }
     template <typename Cb, typename... A> void startAsyncResult(const QString&, Cb cb, A&&...) {
         if (!api) return;

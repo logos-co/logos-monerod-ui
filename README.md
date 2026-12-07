@@ -33,9 +33,9 @@ plugin's subscription is refused if it is armed before the registry handshake se
 a panel built on it silently shows nothing.
 The settings shown are the shown network's. They are read on the first poll and after a switch
 of network, and again on each poll until a read succeeds; a reply for another network, a read's
-or a save's, is dropped. One read is out at a time, and a read's reply from before a switch of
-network or a save is dropped too, so a slow read can't reset the form. Until they arrive the form
-and Save are disabled.
+or a save's, is dropped; a failed save for another network is logged, not shown. One read is out
+at a time, and a read's reply from before a switch of network or a save is dropped too, so a slow
+read can't reset the form. Until they arrive the form and Save are disabled.
 
 ## Intents
 

@@ -115,10 +115,16 @@ void MonerodBackend::saveConfig(QString configJson) {
     const QString n = network();
     const QVariantMap cfg = QJsonDocument::fromJson(configJson.toUtf8()).object().toVariantMap();
     m_logos->monerod_module.configureAsyncResult(n, cfg, [this, n](logos::AsyncResult<LogosResult> r) {
-        if (!r.ok()) { setLastError(describe(r.error)); return; }
-        if (!r.value.success) { setLastError(describe(r.value.error.toString())); return; }
-        setLastError({});
-        if (n != network()) return;
+        const QString error = !r.ok() ? describe(r.error)
+                            : !r.value.success ? describe(r.value.error.toString()) : QString();
+        // A reply for another network neither shows its error under this one nor clears this one's.
+        if (n != network()) {
+            if (!error.isEmpty())
+                qWarning().noquote() << "monerod_ui: saving" << n << "settings failed:" << error;
+            return;
+        }
+        setLastError(error);
+        if (!error.isEmpty()) return;
         ++m_configGen;  // a read sent before this reply would bring back the settings it replaced
         setConfigJson(toJson(r.value.value.toMap()));
     });

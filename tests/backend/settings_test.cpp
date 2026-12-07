@@ -105,6 +105,44 @@ private slots:
         QCOMPARE(m_backend->configJson(), settingsOf("mainnet"));
     }
 
+    // A failed save shows its error...
+    void aFailedSaveShowsItsError() {
+        startBackend();
+        QTRY_COMPARE(m_backend->configJson(), settingsOf("stagenet"));
+        m_api->failConfigures = 1;
+        m_backend->saveConfig(QStringLiteral(R"({"dataDir":"/elsewhere"})"));
+        QTRY_COMPARE(m_backend->lastError(), QStringLiteral("the RPC port is in use"));
+        QCOMPARE(m_backend->configJson(), settingsOf("stagenet"));
+    }
+
+    // ...but not under the next network, if it fails once the person has switched...
+    void aFailedSaveForThePreviousNetworkDoesntShowUnderTheNext() {
+        startBackend();
+        QTRY_COMPARE(m_backend->configJson(), settingsOf("stagenet"));
+        m_api->holdConfigures = true;
+        m_api->failConfigures = 1;
+        m_backend->saveConfig(QStringLiteral(R"({"dataDir":"/elsewhere"})"));
+        m_backend->selectNetwork(QStringLiteral("mainnet"));
+        m_api->answerConfigure();
+        QCOMPARE(m_backend->lastError(), QString());
+        QTRY_COMPARE(m_backend->configJson(), settingsOf("mainnet"));
+    }
+
+    // ...and one that succeeds then doesn't clear the next network's error.
+    void aSaveForThePreviousNetworkKeepsTheNextsError() {
+        startBackend();
+        QTRY_COMPARE(m_backend->configJson(), settingsOf("stagenet"));
+        m_api->holdConfigures = true;
+        m_backend->saveConfig(QStringLiteral(R"({"dataDir":"/elsewhere"})"));
+        m_backend->selectNetwork(QStringLiteral("mainnet"));
+        m_backend->start();
+        m_api->answerOperation(false);
+        const QString error = m_backend->lastError();
+        QVERIFY(!error.isEmpty());
+        m_api->answerConfigure();
+        QCOMPARE(m_backend->lastError(), error);
+    }
+
     // A slow read: the polls don't send another while it is out.
     void aSlowReadIsNotOverlapped() {
         m_api->holdConfigReads = true;
