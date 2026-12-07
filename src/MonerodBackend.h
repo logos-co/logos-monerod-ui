@@ -5,6 +5,7 @@
 #include "logos_module_context.h"
 #include "rep_MonerodBackend_source.h"
 
+#include <QList>
 #include <QTimer>
 
 class MonerodBackend : public MonerodBackendSimpleSource, public LogosModuleContext {
@@ -26,12 +27,27 @@ public:
 
 protected:
     void onContextReady() override;
+    LogosShutdown aboutToUnload() override;
 
 private:
     void poll();
     void loadConfig();
+    void configureWaiting(bool waited = false);
     void configure(const QString& dispatch, const QString& network);
+    void answer(const QString& dispatch, bool ok, const QString& error, int timeoutMs);
+    void answered();
 
     LogosModules* m_logos = nullptr;
     QTimer* m_poll = nullptr;
+    // Deliveries waiting for the first status that answers, when the node's state is known.
+    struct Waiting { QString dispatch, network; };
+    QList<Waiting> m_waiting;
+    bool m_statusKnown = false;
+    QTimer m_statusWait;
+    // Deliveries taken whose answer intents_module hasn't replied to, or whose call hasn't
+    // failed, yet: the unload waits for them.
+    int m_answering = 0;
+    bool m_unloading = false;    // aboutToUnload() ran: nothing new starts, a delivery is answered failed
+    bool m_unloadWaits = false;  // it returned Asynchronous and unloadFinished() hasn't run
+    bool m_unloadDone = false;   // it returned Synchronous or unloadFinished() ran: deliveries are refused
 };

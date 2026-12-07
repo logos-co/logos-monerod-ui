@@ -36,12 +36,27 @@ a panel built on it silently shows nothing.
 
 The app **provides** `monero.node.configure` (handoff). A request may carry
 `{"network": "stagenet"}`; if the node is stopped the view switches to that network. A
-network it doesn't know is a `bad_request`.
+network it doesn't know is a `bad_request`. Until a status call has answered, the backend can't
+tell whether the node is stopped, so a request waits for one, 6 s at most, and is then answered as
+things stand. A request still waiting when the app unloads is answered `failed`, as is one that
+comes during the unload. The unload waits until `intents_module` has replied to the answer of
+every request the backend took, or the call has timed out. Once it is done, a request is refused:
+the host may tear the backend down before an answer could go out. Once the app unloads the backend starts nothing new,
+not even the start a restart goes on to.
 
-Through `intents_module` the backend answers it (`MonerodBackend::deliver`). Until 0.5 the view
-also answers it on Basecamp's QML path, which apps' views ask on: `monero_wallet_ui` does.
+Only the backend answers it, when `intents_module` delivers it (`MonerodBackend::deliver`). The
+view doesn't answer on Basecamp's QML path, so an app that asks from its view (`logos.request`)
+gets no answer: ask from your backend. CI fails if the view asks or answers an intent itself.
+The answer is sent once. If the call fails, or `intents_module` refuses it because it no longer
+holds the delivery, the backend logs it and doesn't send it again.
+
 `tests/intents.mjs` asks from another app's backend, `tests/fixtures/node_configure_requester`,
-which `nix run .#ui-tests` installs beside this app.
+which `nix run .#ui-tests` installs beside this app. `nix flake check`
+(`checks.<system>.backend-tests`, `tests/backend`) builds `MonerodBackend` against fakes of the
+SDK the builder generates and drives `deliver()`, with `intents_module` taking, failing and
+refusing the answer, and with requests that come before a status has answered or as the app
+unloads, while answers are still out. It also unloads with a restart, a start or a stop still
+out, and calls every slot after it.
 
 ## UI tests
 
@@ -51,9 +66,10 @@ and at a phone's width nothing on the page passes the view's edge (`narrow-width
 
 ## CI
 
-`.github/workflows/ci.yml` builds the package, lints `src/qml/Main.qml`, constructs it
-(`ci/construct.qml`) and drives the `txProxy` states and Restart against a fake backend
-(`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin.
+`.github/workflows/ci.yml` builds the package, runs the backend tests (`tests/backend`), checks
+that the view neither asks nor answers an intent (`logos.request`, `logos.respond`, `onIntentRequested`), lints `src/qml/Main.qml`,
+constructs it (`ci/construct.qml`) and drives the `txProxy` states and Restart against a fake
+backend (`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin.
 
 ## Doctests
 

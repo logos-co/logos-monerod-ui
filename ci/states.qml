@@ -9,9 +9,7 @@ Item {
 
     // The host injects `logos`; the view finds this one by name up its context chain.
     property QtObject logos: QtObject {
-        signal intentRequested(string requestId, string intent, var params, string requesterName)
         function module(name) { return fake }
-        function respond(id, ok, result, error) {}
     }
 
     QtObject {
