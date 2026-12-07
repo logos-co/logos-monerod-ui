@@ -56,12 +56,14 @@ void MonerodBackend::onContextReady() {
     m_poll->setInterval(kPollMs);
     connect(m_poll, &QTimer::timeout, this, [this] { poll(); });
     m_poll->start();
-    loadConfig();
-    poll();
+    poll();  // reads the settings too
 }
 
 void MonerodBackend::poll() {
     if (!m_logos || m_unloading) return;
+    // A settings read can fail while the backend comes up or after a switch, and the form waits
+    // for one: ask again on each poll until this network's settings arrive.
+    if (configJson().isEmpty()) loadConfig();
     m_logos->monerod_module.statusAsyncResult([this](logos::AsyncResult<QVariantMap> r) {
         if (!r.ok()) { setState(QStringLiteral("unavailable")); return; }
         setState(r.value.value("state").toString());
@@ -70,6 +72,8 @@ void MonerodBackend::poll() {
         if (!running.isEmpty() && r.value.value("state").toString() != QLatin1String("stopped")
             && running != network()) {
             setNetwork(running);  // show the node that is actually running
+            setConfigJson({});
+            ++m_configGen;
             loadConfig();
         }
         m_statusKnown = true;
@@ -80,9 +84,19 @@ void MonerodBackend::poll() {
     });
 }
 
+// One read at a time. A reply from before a switch of network or a save is dropped, so the form
+// shows, and Save writes, this network's settings as they are now; settings still missing then
+// are read again at once.
 void MonerodBackend::loadConfig() {
-    if (!m_logos || m_unloading) return;
-    m_logos->monerod_module.getConfigAsyncResult(network(), [this](logos::AsyncResult<QVariantMap> r) {
+    if (!m_logos || m_unloading || m_configReading) return;
+    m_configReading = true;
+    const quint64 gen = m_configGen;
+    m_logos->monerod_module.getConfigAsyncResult(network(), [this, gen](logos::AsyncResult<QVariantMap> r) {
+        m_configReading = false;
+        if (gen != m_configGen) {
+            if (configJson().isEmpty()) loadConfig();
+            return;
+        }
         if (r.ok()) setConfigJson(toJson(r.value));
     });
 }
@@ -90,17 +104,22 @@ void MonerodBackend::loadConfig() {
 void MonerodBackend::selectNetwork(QString n) {
     if (n == network()) return;
     setNetwork(n);
+    setConfigJson({});  // the form waits for this network's settings rather than show the last one's
+    ++m_configGen;
     setLastError({});
     loadConfig();
 }
 
 void MonerodBackend::saveConfig(QString configJson) {
     if (!m_logos || m_unloading) return;
+    const QString n = network();
     const QVariantMap cfg = QJsonDocument::fromJson(configJson.toUtf8()).object().toVariantMap();
-    m_logos->monerod_module.configureAsyncResult(network(), cfg, [this](logos::AsyncResult<LogosResult> r) {
+    m_logos->monerod_module.configureAsyncResult(n, cfg, [this, n](logos::AsyncResult<LogosResult> r) {
         if (!r.ok()) { setLastError(describe(r.error)); return; }
         if (!r.value.success) { setLastError(describe(r.value.error.toString())); return; }
         setLastError({});
+        if (n != network()) return;
+        ++m_configGen;  // a read sent before this reply would bring back the settings it replaced
         setConfigJson(toJson(r.value.value.toMap()));
     });
 }

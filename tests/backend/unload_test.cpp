@@ -85,7 +85,7 @@ private slots:
     void nothingStartsAfterTheUnload() {
         startBackend();
         m_backend->_logosCoreAboutToUnload_();
-        const int polls = m_api->statusCalls, reads = m_api->getConfigCalls;
+        const int polls = m_api->statusCalls, reads = m_api->configReads;
         m_backend->start();
         m_backend->stop();
         m_backend->restart();
@@ -94,8 +94,9 @@ private slots:
         m_backend->refresh();
         QTest::qWait(2500);
         QVERIFY(m_api->operations.isEmpty());
+        QVERIFY(m_api->configured.isEmpty());
         QCOMPARE(m_api->statusCalls, polls);
-        QCOMPARE(m_api->getConfigCalls, reads);
+        QCOMPARE(m_api->configReads, reads);
     }
 };
 

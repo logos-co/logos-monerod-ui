@@ -2,13 +2,14 @@
 
 // The logos_sdk.h logos-module-builder generates for monerod_ui_backend, faked: the calls
 // MonerodBackend makes, with the generated signatures (`nix build .#generate`). monerod_module
-// answers status(), holds start() and stop() for the test to answer, and takes every other call
-// without answering; intents_module records each respond and answers it, from the event loop or
+// answers status(), getConfig() and configure(), and holds start() and stop() for the test to
+// answer; intents_module records each respond and answers it, from the event loop or
 // when the test releases it, with the next of the test's answers (taken, once they run out).
 
 #include <QCoreApplication>
 #include <QList>
 #include <QObject>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -48,14 +49,14 @@ struct LogosResult {
     QVariant error;
 };
 
-// The LogosAPI the backend makes its own LogosModules from: what the fake module answers lives
-// here, so both LogosModules see it. Its answers are posted to `events`, so those still pending
-// when a test ends go with it rather than reach the next test's backend.
+// The LogosAPI the backend makes its own LogosModules from: what the fake module answers and
+// records lives here, so both LogosModules see it. Its answers are posted to `events`, so those
+// still pending when a test ends go with it rather than reach the next test's backend.
 class LogosAPI {
 public:
     QObject events;
     // start() and stop() are named in `operations`, in order, and wait for answerOperation(),
-    // oldest first. statusCalls and getConfigCalls count those calls.
+    // oldest first. statusCalls counts the status() calls.
     QStringList operations;
     QList<std::function<void(logos::AsyncResult<LogosResult>)>> heldOperations;
     void answerOperation(bool success) {
@@ -64,7 +65,6 @@ public:
         if (!heldOperations.isEmpty()) heldOperations.takeFirst()(r);
     }
     int statusCalls = 0;
-    int getConfigCalls = 0;
     // status() answers `status`, from the event loop. While holdStatus, the calls wait for
     // answerStatus(), which answers them and stops holding, or failHeldStatus(), which fails them.
     QVariantMap status{{QStringLiteral("state"), QStringLiteral("stopped")}};
@@ -86,6 +86,17 @@ public:
         r.error = {"call_failed", "auth token not recognized", "monerod_module"};
         answerHeldStatus(r);
     }
+    // getConfig(network) answers {"dataDir": "/data/<network>"}, failing the first failConfigReads
+    // reads; while holdConfigReads, the answers wait for answerConfigRead(), oldest first.
+    int failConfigReads = 0;
+    int configReads = 0;
+    bool holdConfigReads = false;
+    QList<std::function<void()>> heldConfigReads;
+    void answerConfigRead() {
+        if (!heldConfigReads.isEmpty()) heldConfigReads.takeFirst()();
+    }
+    // configure(network, settings) takes them and answers with them; each is kept here.
+    QList<QPair<QString, QVariantMap>> configured;
 };
 
 struct MonerodModule {
@@ -99,10 +110,27 @@ struct MonerodModule {
         QMetaObject::invokeMethod(&api->events, [cb, r] { cb(r); }, Qt::QueuedConnection);
     }
     template <typename... A> void logTailAsyncResult(A&&...) {}
-    template <typename... A> void getConfigAsyncResult(A&&...) {
-        if (api) ++api->getConfigCalls;
+    template <typename Cb, typename... A> void getConfigAsyncResult(const QString& network, Cb cb, A&&...) {
+        if (!api) return;
+        ++api->configReads;
+        logos::AsyncResult<QVariantMap> r;
+        if (api->failConfigReads > 0) {
+            --api->failConfigReads;
+            r.error = {"call_failed", "auth token not recognized", "monerod_module"};
+        } else {
+            r.value = {{QStringLiteral("dataDir"), QStringLiteral("/data/") + network}};
+        }
+        if (api->holdConfigReads) api->heldConfigReads.append([cb, r] { cb(r); });
+        else QMetaObject::invokeMethod(&api->events, [cb, r] { cb(r); }, Qt::QueuedConnection);
     }
-    template <typename... A> void configureAsyncResult(A&&...) {}
+    template <typename Cb, typename... A>
+    void configureAsyncResult(const QString& network, const QVariantMap& settings, Cb cb, A&&...) {
+        if (!api) return;
+        api->configured.append({network, settings});
+        logos::AsyncResult<LogosResult> r;
+        r.value = {true, settings, {}};
+        QMetaObject::invokeMethod(&api->events, [cb, r] { cb(r); }, Qt::QueuedConnection);
+    }
     template <typename Cb, typename... A> void startAsyncResult(const QString&, Cb cb, A&&...) {
         if (!api) return;
         api->operations << QStringLiteral("start");

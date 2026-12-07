@@ -15,7 +15,9 @@ Item {
 
     function j(raw, fallback) { try { return raw ? JSON.parse(raw) : fallback } catch (e) { return fallback } }
     readonly property var st: ready ? j(backend.statusJson, ({})) : ({})
-    readonly property var cfg: ready ? j(backend.configJson, ({})) : ({})
+    // The shown network's settings, "" until the backend has read them: the form waits for them.
+    readonly property bool cfgRead: ready && backend.configJson !== ""
+    readonly property var cfg: cfgRead ? j(backend.configJson, ({})) : ({})
     readonly property string nodeState: ready ? backend.state : "unavailable"
     readonly property bool running: nodeState === "running"
     readonly property bool stopped: nodeState === "stopped" || nodeState === "failed" || nodeState === "unavailable"
@@ -348,9 +350,10 @@ Item {
                 rightPadding: 0
 
                 contentItem: LogosFormLayout {
+                    objectName: "settingsForm"
                     // As wide as the card, as the other cards' contents are.
                     maximumWidth: width
-                    enabled: root.ready && root.stopped && !backend.busy
+                    enabled: root.cfgRead && root.stopped && !backend.busy
                     leftActions: [ LogosButton { text: "Revert"; onClicked: root.loadForm() } ]
                     rightActions: [ LogosButton { objectName: "saveButton"; text: "Save settings"; onClicked: root.saveForm() } ]
 

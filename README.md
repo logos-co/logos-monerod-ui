@@ -31,6 +31,11 @@ stay hidden, and Save leaves the key out.
 The view polls `status()` every 2 s instead of subscribing to `monerodStateChanged`: a UI
 plugin's subscription is refused if it is armed before the registry handshake settles, and
 a panel built on it silently shows nothing.
+The settings shown are the shown network's. They are read on the first poll and after a switch
+of network, and again on each poll until a read succeeds; a reply for another network, a read's
+or a save's, is dropped. One read is out at a time, and a read's reply from before a switch of
+network or a save is dropped too, so a slow read can't reset the form. Until they arrive the form
+and Save are disabled.
 
 ## Intents
 
@@ -54,9 +59,10 @@ holds the delivery, the backend logs it and doesn't send it again.
 which `nix run .#ui-tests` installs beside this app. `nix flake check`
 (`checks.<system>.backend-tests`, `tests/backend`) builds `MonerodBackend` against fakes of the
 SDK the builder generates and drives `deliver()`, with `intents_module` taking, failing and
-refusing the answer, and with requests that come before a status has answered or as the app
+refusing the answer and with requests that come before a status has answered or as the app
 unloads, while answers are still out. It also unloads with a restart, a start or a stop still
-out, and calls every slot after it.
+out, and calls every slot after it, and checks that a failed settings read is asked again, that
+one read is out at a time and that a reply from before a switch of network or a save is dropped.
 
 ## UI tests
 
@@ -68,8 +74,10 @@ and at a phone's width nothing on the page passes the view's edge (`narrow-width
 
 `.github/workflows/ci.yml` builds the package, runs the backend tests (`tests/backend`), checks
 that the view neither asks nor answers an intent (`logos.request`, `logos.respond`, `onIntentRequested`), lints `src/qml/Main.qml`,
-constructs it (`ci/construct.qml`) and drives the `txProxy` states and Restart against a fake
-backend (`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin.
+constructs it (`ci/construct.qml`) and drives the settings form, the `txProxy` states and Restart against a fake
+backend (`ci/states.qml`, which prints `STATES-OK`), with Qt from the builder's logos-nix pin. The
+QML checks run twice: against the design system Basecamp master ships, and against Basecamp
+0.4.0's (b632215), the oldest Basecamp the view supports.
 
 ## Doctests
 

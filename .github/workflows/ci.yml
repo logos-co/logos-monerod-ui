@@ -3,7 +3,9 @@ name: CI
 # `nix build` proves nothing about QML: one bad import or mistyped Theme token takes the view
 # down at runtime and says so only through a warning. So the view is linted AND constructed here;
 # the end-to-end drive lives in doctests.yml. The design system is static-linked into the host,
-# but its SOURCE decides which imports and Theme tokens exist, so it is checked out beside us.
+# but its SOURCE decides which imports and Theme tokens exist, so it is checked out beside us,
+# twice: at the revision Basecamp master ships, and at Basecamp 0.4.0's (b632215), the oldest
+# Basecamp the view supports.
 
 on:
   pull_request:
@@ -40,7 +42,7 @@ jobs:
         run: nix build -L .#lgx
 
   backend:
-    name: backend tests (deliver() against a fake intents_module)
+    name: backend tests (tests/backend, against fake modules)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,9 +57,14 @@ jobs:
         run: nix build -L .#checks.x86_64-linux.backend-tests
 
   qml:
-    name: qmllint + construct
+    name: qmllint + construct + states (design system ${{ matrix.ds }})
     environment: ${{ github.ref == 'refs/heads/main' && 'public-cache' || '' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Basecamp master's, and Basecamp 0.4.0's, the oldest Basecamp the view supports.
+        ds: [basecamp-master, b632215a4d0574bbe98ce901d423709daf1de404]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,16 +93,19 @@ jobs:
           esac
 
       # The design system's source decides whether `import Logos.Controls` resolves: lint against
-      # the one Basecamp master ships, which hosts the app and its doc-test.
-      - name: Find Basecamp's design-system revision and the logos-nix the builder pins
+      # the one Basecamp master ships, which hosts the app and its doc-test, and against 0.4.0's.
+      - name: Find the design-system revision and the logos-nix the builder pins
         id: ds
         working-directory: logos-monerod-ui
         shell: bash
         run: |
           set -euo pipefail
-          rev=$(curl -fsSL https://raw.githubusercontent.com/logos-co/logos-basecamp/master/flake.lock \
-                | jq -r '.nodes as $n | $n[$n[.root].inputs["logos-design-system"]].locked.rev')
-          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no design-system pin in Basecamp master's flake.lock ($rev)"; exit 1; }
+          rev=${{ matrix.ds }}
+          if [ "$rev" = basecamp-master ]; then
+            rev=$(curl -fsSL https://raw.githubusercontent.com/logos-co/logos-basecamp/master/flake.lock \
+                  | jq -r '.nodes as $n | $n[$n[.root].inputs["logos-design-system"]].locked.rev')
+          fi
+          [[ "$rev" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no design-system revision ($rev)"; exit 1; }
           echo "rev=$rev" >> "$GITHUB_OUTPUT"
           # Qt comes from the logos-nix the builder pins, as in the build; never the runner's nixpkgs.
           nix=$(jq -r '.nodes as $n | ($n[.root].inputs["logos-module-builder"]) as $b
