@@ -42,8 +42,9 @@ and Save are disabled.
 The app **provides** `monero.node.configure` (handoff). A request may carry
 `{"network": "stagenet"}`; if the node is stopped the view switches to that network. A
 network it doesn't know is a `bad_request`. Until a status call has answered, the backend can't
-tell whether the node is stopped, so a request waits for one, 6 s at most, and is then answered as
-things stand. A request still waiting when the app unloads is answered `failed`, as is one that
+tell whether the node is stopped, so a request waits for one, 6 s at most. If none has answered by
+then, it switches to that network anyway: the first status that answers shows a running node's
+own network again. A request still waiting when the app unloads is answered `failed`, as is one that
 comes during the unload. The unload waits until `intents_module` has replied to the answer of
 every request the backend took, or the call has timed out. Once it is done, a request is refused:
 the host may tear the backend down before an answer could go out. Once the app unloads the backend starts nothing new,

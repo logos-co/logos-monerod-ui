@@ -186,7 +186,7 @@ QString MonerodBackend::deliver(const QString& dispatch, const QString& intent,
 
 // Whether the node is stopped is known from the first status that answers; a failed one says
 // only that the module didn't. Deliveries wait for it, at most kStatusWaitMs, and are then answered
-// as things stand.
+// as things stand, an unknown state counting as stopped.
 void MonerodBackend::configureWaiting(bool waited) {
     if (m_waiting.isEmpty()) return;
     if (!m_statusKnown && !waited) {
@@ -198,10 +198,12 @@ void MonerodBackend::configureWaiting(bool waited) {
     for (const Waiting& w : waiting) configure(w.dispatch, w.network);
 }
 
-// The network asked for is shown if the node is stopped, as the network picker is.
+// The network asked for is shown if the node is stopped, as the network picker is, or if no
+// status has answered yet: the first that does shows a running node's own network again.
 void MonerodBackend::configure(const QString& dispatch, const QString& network) {
     const bool known = network.isEmpty() || kNetworks.contains(network);
-    if (known && !network.isEmpty() && isStopped(state())) selectNetwork(network);
+    const bool mayShow = state().isEmpty() || isStopped(state());
+    if (known && !network.isEmpty() && mayShow) selectNetwork(network);
     answer(dispatch, known, known ? QString() : QStringLiteral("bad_request"), kIntentCallMs);
 }
 

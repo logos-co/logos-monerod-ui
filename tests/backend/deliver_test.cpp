@@ -174,6 +174,32 @@ private slots:
         QCOMPARE(m_backend->network(), QStringLiteral("mainnet"));
     }
 
+    // No status at all before the wait is over: the state is unknown, so the network asked for is
+    // shown, as for a stopped node. A status that then answers stopped keeps it...
+    void aDeliveryWithNoStatusShowsTheNetworkAskedFor() {
+        m_api->holdStatus = true;
+        startBackend();
+        deliver("d-21", "monero.node.configure", R"({"network":"mainnet"})");
+        QTRY_COMPARE_WITH_TIMEOUT(m_modules->responds.size(), 1, 10000);
+        QVERIFY(m_modules->responds.first().ok);
+        QCOMPARE(m_backend->network(), QStringLiteral("mainnet"));
+        m_api->answerStatus({{QStringLiteral("state"), QStringLiteral("stopped")}});
+        QTest::qWait(100);
+        QCOMPARE(m_backend->network(), QStringLiteral("mainnet"));
+    }
+
+    // ...and one that answers running shows the node's own network again.
+    void aDeliveryWithNoStatusThenARunningNodeShowsItsNetwork() {
+        m_api->holdStatus = true;
+        startBackend();
+        deliver("d-22", "monero.node.configure", R"({"network":"mainnet"})");
+        QTRY_COMPARE_WITH_TIMEOUT(m_modules->responds.size(), 1, 10000);
+        QCOMPARE(m_backend->network(), QStringLiteral("mainnet"));
+        m_api->answerStatus({{QStringLiteral("state"), QStringLiteral("running")},
+                             {QStringLiteral("network"), QStringLiteral("testnet")}});
+        QTRY_COMPARE(m_backend->network(), QStringLiteral("testnet"));
+    }
+
     // A delivery still waiting when the app unloads is answered failed: the app went before it
     // could act. The unload is done once intents_module has replied to that answer.
     void aDeliveryWaitingAtUnloadIsAnsweredFailed() {
